@@ -5,8 +5,8 @@ import { extractLabelsFromFile } from "./extract";
 import type { LabelData } from "./types";
 
 export type BuildLabelsOptions = {
-	/** Root path of typescript files to scan. */
-	input: string;
+	/** One or more directories of TypeScript files to scan. */
+	input: string | string[];
 	/** Existing labels to take values from. Anything absent gets `fallback`. */
 	source?: LabelData;
 	/** Value for a label with no entry in `source`. Defaults to the label name. */
@@ -30,11 +30,15 @@ export async function buildLabels({
 	const cache: LabelData = {};
 	const pattern = "**/*.{ts,tsx}";
 
-	// Collect list of files based on given directory to check
-	const files = glob.sync(pattern, {
-		cwd: input,
-		absolute: true,
-	});
+	const roots = typeof input === "string" ? [input] : input;
+	if (!roots.length || roots.some((root) => !root)) {
+		throw new Error("Input directory is required");
+	}
+
+	// Overlapping input directories can match the same file.
+	const files = new Set(
+		roots.flatMap((cwd) => glob.sync(pattern, { cwd, absolute: true })),
+	);
 
 	for (const file of files) {
 		const data = await extractLabelsFromFile(file);
@@ -52,11 +56,11 @@ export async function buildLabels({
 
 /**
  * Main function that collects labels, source file and writes it to the output
- * @param input Root path of typescript files to check
+ * @param input One or more directories of TypeScript files to check
  * @param output JSON file to use for output labels
  */
 export async function processFiles(
-	input: string,
+	input: BuildLabelsOptions["input"],
 	output: string,
 ): Promise<void> {
 	// The source file with existing labels should be the current output

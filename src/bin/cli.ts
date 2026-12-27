@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import type { SubscribeCallback } from "@parcel/watcher";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { processFiles } from "../main";
@@ -7,12 +8,14 @@ import { processFiles } from "../main";
 
 async function main() {
 	yargs(hideBin(process.argv))
-		.usage("$0 --input [path] --output [json file]")
+		.usage("$0 --input <path> [--input <path> ...] --output <json file>")
 		.options({
 			input: {
 				type: "string",
+				array: true,
+				requiresArg: true,
 				alias: "i",
-				describe: "Source directory to process",
+				describe: "Source directory to process (repeatable)",
 			},
 			output: {
 				type: "string",
@@ -35,11 +38,12 @@ async function main() {
 				yargs.showHelpOnFail(false);
 			},
 			async (argv) => {
-				if (!argv.input) {
+				const inputs = argv.input;
+				if (!inputs?.length) {
 					throw new Error("Input directory is required");
 				}
 
-				await processFiles(argv.input, argv.output);
+				await processFiles(inputs, argv.output);
 
 				if (argv.watch) {
 					console.info("Watching for changes...");
@@ -51,25 +55,20 @@ async function main() {
 						);
 					}
 
-					watcher.subscribe(
-						argv.input,
-						async (err) => {
-							if (err) {
-								throw new Error(err.message);
-							}
+					// Rebuild all inputs together and serialize writes to the shared output.
+					let pending = Promise.resolve();
+					const refresh: SubscribeCallback = (err, events) => {
+						if (err) throw err;
+						// A negative ignore glob also excludes the directories containing sources.
+						if (!events.some(({ path }) => /\.tsx?$/.test(path))) return;
+						pending = pending
+							.then(() => processFiles(inputs, argv.output))
+							.catch((error) => console.error(error));
+					};
 
-							if (!argv.input) {
-								// Appeasing typescript
-								throw new Error("Input directory is required");
-							}
-
-							// Simple implementation: reprocess all files as to avoid complex cache work
-							// No need to run individual events as we're updating everything anyways
-							await processFiles(argv.input, argv.output);
-						},
-						// Negative glob to still match our pattern for events
-						{ ignore: ["!**/*.{ts,tsx}"] },
-					);
+					for (const input of new Set(inputs)) {
+						await watcher.subscribe(input, refresh);
+					}
 				}
 			},
 		)

@@ -20,6 +20,29 @@ export function Cart() {
 `;
 
 describe("buildLabels", () => {
+	test("merges directories without processing overlapping files twice", async () => {
+		const first = await withSource(COMPONENT);
+		const second = await withSource(COMPONENT.replace("submit", "cancel"));
+		const seen: string[] = [];
+
+		const labels = await buildLabels({
+			input: [first, second, first],
+			source: { Cart: { submit: "Add to cart" } },
+			onFile: (file) => seen.push(file),
+		});
+
+		expect(labels).toEqual({
+			Cart: { submit: "Add to cart", cancel: "cancel" },
+		});
+		expect(seen).toHaveLength(2);
+	});
+
+	test("rejects an empty list of inputs", async () => {
+		await expect(buildLabels({ input: [] })).rejects.toThrow(
+			"Input directory is required",
+		);
+	});
+
 	test("returns the tree without writing anything", async () => {
 		const input = await withSource(COMPONENT);
 

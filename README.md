@@ -12,6 +12,13 @@ This automates away manually setting labels in a `source.json` file.
 npx @labdigital/intl-extractor -i ./path/to/files -o ./path/to/output.json
 ```
 
+Repeat `--input` (or `-i`) to merge labels from multiple directories into one file.
+Watch mode monitors all input directories.
+
+```bash
+npx @labdigital/intl-extractor --input ../package1/src --input ../package2/src -o ./source.json
+```
+
 ## Programmatic use
 
 ```ts
@@ -24,6 +31,7 @@ const labels = await buildLabels({
 });
 ```
 
+Both `buildLabels` and `processFiles` accept a single input path or an array of paths.
 `buildLabels` returns the tree and writes nothing, so you can merge it with labels from
 elsewhere before deciding what the output file should be. `processFiles` is the
 read-merge-write wrapper the CLI uses.
